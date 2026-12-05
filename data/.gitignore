@@ -1,0 +1,3 @@
+# Runtime data of the Docker deployment (config, profiles, logs); never commit it.
+*
+!.gitignore

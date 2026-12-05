@@ -1,0 +1,35 @@
+# DSA815 web UI behind nginx.
+#   cp .env.example .env   # adjust
+#   docker compose up -d --build
+name: dsa815
+
+services:
+  dsa815-ui:
+    build: .
+    image: dsa815-ui:latest
+    restart: unless-stopped
+    # Run as the owner of ./data so the files there stay readable/editable on the host.
+    user: "${DSA815_UID:-1000}:${DSA815_GID:-1000}"
+    environment:
+      # IP[:PORT] of the analyzer to connect to at startup, 'saved', or 'off'
+      DSA815_UI_CONNECT: ${DSA815_UI_CONNECT:-off}
+      TZ: ${TZ:-UTC}
+      FORWARDED_ALLOW_IPS: "*"   # trust X-Forwarded-* from nginx (only nginx can reach this port)
+    volumes:
+      - ./data:/data             # config.json, profiles/, logs/
+    expose:
+      - "8000"
+    # Never scale this service: the instrument session and acquisition loop are in-process,
+    # and the analyzer accepts only one SCPI connection.
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      dsa815-ui:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/nginx/auth:/etc/nginx/auth:ro

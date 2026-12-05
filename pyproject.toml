@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dsa815-ui"
+version = "0.1.0"
+description = "Web UI (FastAPI + Plotly) for the Rigol DSA815 spectrum analyzer over TCP/IP (SCPI)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.27",
+    "numpy>=1.24",
+    "plotly>=5.18",
+    "pydantic>=2.5",
+    "pyvisa>=1.13",
+    "pyvisa-py>=0.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "httpx>=0.25"]
+
+[project.scripts]
+dsa815-ui = "dsa815_ui.cli:main"
+dsa815-sim = "dsa815_ui.simulator:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+dsa815_ui = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

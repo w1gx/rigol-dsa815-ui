@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rigol DSA815 — Web UI</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/vendor/plotly.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">DSA815 <span>Spectrum Analyzer</span></div>
+  <div id="conn-pill" class="pill off" role="status"><span class="dot"></span><span id="conn-text">Disconnected</span></div>
+  <div id="idn" class="idn"></div>
+  <div class="spacer"></div>
+  <div id="alarm-pill" class="pill alarm hidden" role="alert">⚠ <span>ALARM</span></div>
+  <div class="stat"><span class="label">Sweeps</span><span id="sweep-count" class="num">0</span></div>
+  <div class="stat"><span class="label">RBW</span><span id="rbw" class="num">–</span></div>
+  <div class="stat"><span class="label">VBW</span><span id="vbw" class="num">–</span></div>
+  <div class="stat"><span class="label">SWT</span><span id="sweep-time" class="num">–</span></div>
+  <div class="stat"><span class="label">Rate</span><span id="sweep-rate" class="num">–</span></div>
+  <button id="btn-run" class="primary" disabled>▶ Run</button>
+</header>
+
+<div class="layout">
+  <!-- ============================== Sidebar ============================== -->
+  <aside class="sidebar">
+    <details open class="panel">
+      <summary>Connection</summary>
+      <form id="form-conn" class="grid2" autocomplete="off">
+        <label>IP address / host<input name="host" required placeholder="192.168.1.100"></label>
+        <label>Port<input name="port" type="number" min="1" max="65535" required></label>
+        <label>Timeout (s)<input name="timeout" type="number" step="0.5" min="0.5" max="60"></label>
+        <div class="btnrow span2">
+          <button type="submit" class="primary" id="btn-connect">Connect</button>
+          <button type="button" id="btn-disconnect" disabled>Disconnect</button>
+        </div>
+      </form>
+    </details>
+
+    <details open class="panel">
+      <summary>Frequency</summary>
+      <form id="form-freq" class="grid2 settings" autocomplete="off">
+        <label>Center<input name="center" data-kind="freq"></label>
+        <label>Span<input name="span" data-kind="freq"></label>
+        <label>Start<input name="start" data-kind="freq"></label>
+        <label>Stop<input name="stop" data-kind="freq"></label>
+        <p class="hint span2">Units: Hz, k, M, G — e.g. <code>433.92 M</code>, <code>200k</code></p>
+        <div class="btnrow span2">
+          <button type="submit" class="primary">Apply</button>
+          <button type="button" id="btn-fullspan">Full span</button>
+          <button type="button" id="btn-peak-center" title="Marker peak search → center frequency">Peak → CF</button>
+        </div>
+      </form>
+    </details>
+
+    <details open class="panel">
+      <summary>Amplitude</summary>
+      <form id="form-amp" class="grid2 settings" autocomplete="off">
+        <label>Ref level (dBm)<input name="ref_level" data-kind="level"></label>
+        <label>Scale (dB/div)<input name="scale_div" data-kind="level"></label>
+        <label>Attenuation (dB)<input name="attenuation" data-kind="level"></label>
+        <label class="check"><input type="checkbox" name="att_auto"> Auto atten.</label>
+        <label class="check span2"><input type="checkbox" name="preamp"> Preamplifier</label>
+        <div class="btnrow span2"><button type="submit" class="primary">Apply</button></div>
+      </form>
+    </details>
+
+    <details class="panel">
+      <summary>Bandwidth &amp; Sweep</summary>
+      <form id="form-bw" class="grid2 settings" autocomplete="off">
+        <label>RBW<input name="rbw" data-kind="freq"></label>
+        <label class="check"><input type="checkbox" name="rbw_auto"> Auto RBW</label>
+        <label>VBW<input name="vbw" data-kind="freq"></label>
+        <label class="check"><input type="checkbox" name="vbw_auto"> Auto VBW</label>
+        <label>Sweep time<input name="sweep_time" data-kind="time"></label>
+        <label class="check"><input type="checkbox" name="sweep_auto"> Auto sweep</label>
+        <label>Detector
+          <select name="detector">
+            <option value="POS">Positive peak</option><option value="NEG">Negative peak</option>
+            <option value="SAMP">Sample</option><option value="NORM">Normal</option>
+            <option value="RMS">RMS</option><option value="VAV">Voltage avg</option>
+            <option value="QPE">Quasi-peak</option>
+          </select></label>
+        <label>Trace 1 mode
+          <select name="trace_mode">
+            <option value="WRIT">Clear/write</option><option value="MAXH">Max hold</option>
+            <option value="MINH">Min hold</option><option value="VID">Video avg</option>
+            <option value="POW">Power avg</option><option value="VIEW">View</option>
+            <option value="BLANK">Blank</option>
+          </select></label>
+        <div class="btnrow span2"><button type="submit" class="primary">Apply</button></div>
+      </form>
+    </details>
+
+    <details open class="panel">
+      <summary>Continuous RF monitoring</summary>
+      <form id="form-mon" class="grid2" autocomplete="off">
+        <label class="check span2"><input type="checkbox" name="enabled"> <b>Monitoring enabled</b></label>
+        <label>Threshold (dBm)<input name="threshold_dbm" type="number" step="0.5"></label>
+        <label>Hysteresis (dB)<input name="hysteresis_db" type="number" step="0.5" min="0"></label>
+        <label>Band start<input name="band_start" placeholder="whole sweep"></label>
+        <label>Band stop<input name="band_stop" placeholder="whole sweep"></label>
+        <label class="check span2"><input type="checkbox" name="auto_reconnect"> Auto-reconnect on connection loss</label>
+        <label class="check"><input type="checkbox" name="log_peaks"> Log peaks (CSV)</label>
+        <label class="check"><input type="checkbox" name="log_traces"> Log traces (CSV)</label>
+        <label>Log interval (s)<input name="log_interval" type="number" step="0.5" min="0"></label>
+        <div></div>
+        <p class="hint span2" id="mon-logdir"></p>
+        <div class="btnrow span2"><button type="submit" class="primary">Apply</button></div>
+      </form>
+    </details>
+
+    <details class="panel">
+      <summary>Acquisition</summary>
+      <form id="form-acq" class="grid2" autocomplete="off">
+        <label>Interval (s)<input name="interval" type="number" step="0.05" min="0"></label>
+        <label>Mode
+          <select name="mode">
+            <option value="continuous">Free-running</option>
+            <option value="single">Synchronized sweep</option>
+          </select></label>
+        <label>Peaks shown<input name="peak_count" type="number" min="0" max="20"></label>
+        <label>Min. prominence (dB)<input name="peak_prominence_db" type="number" step="0.5" min="0"></label>
+        <div class="btnrow span2">
+          <button type="submit" class="primary">Apply</button>
+          <button type="button" id="btn-single">Single</button>
+          <button type="button" id="btn-preset" class="danger" title="Instrument preset (:SYST:PRES)">Preset</button>
+        </div>
+      </form>
+    </details>
+
+    <details class="panel">
+      <summary>Configuration profiles</summary>
+      <form id="form-profile" class="row" autocomplete="off">
+        <input name="name" placeholder="profile name" pattern="[A-Za-z0-9 _.\-]{1,64}" required>
+        <button type="submit" class="primary">Save current</button>
+      </form>
+      <ul id="profile-list" class="profiles"></ul>
+    </details>
+  </aside>
+
+  <!-- ============================== Main ============================== -->
+  <main class="main">
+    <section class="card plot-card">
+      <div class="card-head">
+        <h2>Live spectrum</h2>
+        <div class="toolbar">
+          <label class="check"><input type="checkbox" id="show-max"> Max hold</label>
+          <label class="check"><input type="checkbox" id="show-min"> Min hold</label>
+          <label class="check"><input type="checkbox" id="show-peaks" checked> Peak labels</label>
+          <label class="check"><input type="checkbox" id="autoscale"> Auto-scale Y</label>
+          <button id="btn-reset-hold" class="small">Reset hold</button>
+          <a class="button small" href="/api/trace.csv" id="dl-csv">CSV</a>
+          <a class="button small" href="/api/trace/snapshot.html" id="dl-html" title="Standalone Plotly HTML">Snapshot</a>
+        </div>
+      </div>
+      <div id="spectrum" class="plot"></div>
+    </section>
+
+    <section class="readouts">
+      <div class="card hero">
+        <div class="label">Peak frequency</div>
+        <div class="value" id="peak-f">–</div>
+      </div>
+      <div class="card hero">
+        <div class="label">Peak amplitude</div>
+        <div class="value" id="peak-a">–</div>
+      </div>
+      <div class="card hero">
+        <div class="label">Instrument marker peak</div>
+        <div class="value small" id="marker-peak">–</div>
+        <button id="btn-marker-peak" class="small">Measure</button>
+      </div>
+      <div class="card peaks">
+        <table>
+          <thead><tr><th>#</th><th class="r">Frequency</th><th class="r">Level</th><th class="r">Prominence</th></tr></thead>
+          <tbody id="peak-table"><tr><td colspan="4" class="muted">no data</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card tabs-card">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="waterfall" class="active">Waterfall</button>
+        <button role="tab" data-tab="history">Peak history</button>
+        <button role="tab" data-tab="events">Events <span id="event-badge" class="badge hidden">0</span></button>
+        <button role="tab" data-tab="console">SCPI console</button>
+      </nav>
+      <div class="tab active" id="tab-waterfall"><div id="waterfall" class="plot short"></div></div>
+      <div class="tab" id="tab-history">
+        <div id="hist-level" class="plot half"></div>
+        <div id="hist-freq" class="plot half"></div>
+      </div>
+      <div class="tab" id="tab-events">
+        <div class="btnrow"><button id="btn-clear-events" class="small">Clear</button></div>
+        <div class="scroll">
+          <table class="events">
+            <thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead>
+            <tbody id="event-table"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tab" id="tab-console">
+        <pre id="console-out" class="console"></pre>
+        <form id="form-console" class="row" autocomplete="off">
+          <input name="command" placeholder="*IDN?   or   :SENS:FREQ:CENT 100MHz" spellcheck="false">
+          <button type="submit" class="primary">Send</button>
+        </form>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden" role="alert"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
